@@ -390,6 +390,40 @@ jobs:
         echo "Testing: YAML output for target list"
         $BINARY_PATH --hostname=localhost --port=4010 --output=yaml target list
 
+        # === Wirkwit Command Tests ===
+        echo ""
+        echo "=== Testing Wirkwit Commands ==="
+
+        echo "Testing: help shows the wirkwit command"
+        $BINARY_PATH --help | grep -q "wirkwit" && echo "✅ wirkwit command documented in help" || { echo "❌ wirkwit command missing from help"; exit 1; }
+
+        echo "Testing: wirkwit show (the map as it stands)"
+        $BINARY_PATH --hostname=localhost --port=4010 wirkwit show
+
+        echo "Testing: wirkwit curves"
+        $BINARY_PATH --hostname=localhost --port=4010 wirkwit curves
+
+        echo "Testing: wirkwit artifact as json (the citable object)"
+        $BINARY_PATH --hostname=localhost --port=4010 --output=json wirkwit artifact
+
+        echo "Testing: wirkwit predict (one hop)"
+        $BINARY_PATH --hostname=localhost --port=4010 wirkwit predict --sender=550e8400-e29b-41d4-a716-446655440000 --impulse=1.0
+
+        echo "Testing: wirkwit predict --multihop"
+        $BINARY_PATH --hostname=localhost --port=4010 wirkwit predict --sender=550e8400-e29b-41d4-a716-446655440000 --multihop
+
+        echo "Testing: wirkwit impact and causes"
+        $BINARY_PATH --hostname=localhost --port=4010 wirkwit impact --id=550e8400-e29b-41d4-a716-446655440000
+        $BINARY_PATH --hostname=localhost --port=4010 wirkwit causes --id=550e8400-e29b-41d4-a716-446655440000
+
+        echo "Testing: missing --sender argument"
+        if $BINARY_PATH --hostname=localhost --port=4010 wirkwit predict 2>/dev/null; then
+          echo "❌ Should have failed on missing --sender"
+          exit 1
+        else
+          echo "✅ Failed on missing --sender as expected"
+        fi
+
         # === Error Handling Tests ===
         echo ""
         echo "=== Testing Error Handling ==="
