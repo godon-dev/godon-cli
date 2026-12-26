@@ -384,6 +384,69 @@ impl GodonClient {
         }
     }
 
+    // ─── The wirkwit (the measured map) ────────────────────────
+
+    pub async fn get_wirkwit(&self) -> ApiResponse<serde_json::Value> {
+        // the map as it stands - every node and characterized edge
+        // believed in; shown as read, never reshaped
+        self.get_json("/wirkwit").await
+    }
+
+    pub async fn get_wirkwit_curves(&self) -> ApiResponse<serde_json::Value> {
+        // every measured response curve, with its bars
+        self.get_json("/wirkwit/curves").await
+    }
+
+    pub async fn get_wirkwit_artifact(&self) -> ApiResponse<serde_json::Value> {
+        // the map persisted at last build - the citable object
+        self.get_json("/wirkwit/artifact").await
+    }
+
+    pub async fn predict_wirkwit(
+        &self,
+        body: serde_json::Value,
+        multihop: bool,
+    ) -> ApiResponse<serde_json::Value> {
+        // reads never touch the system: the ask is answered from the
+        // measured curves (one hop, or composed along the chain)
+        let path = if multihop {
+            "/wirkwit/predict/multihop"
+        } else {
+            "/wirkwit/predict"
+        };
+        let url = format!("{}{}", self.base_url(), path);
+
+        if self.debug {
+            eprintln!(
+                "Sending JSON: {}",
+                serde_json::to_string_pretty(&body).unwrap_or_default()
+            );
+        }
+
+        match self.client.post(&url).json(&body).send().await {
+            Ok(response) => self.handle_response(response).await,
+            Err(e) => ApiResponse::error(e.to_string()),
+        }
+    }
+
+    pub async fn get_wirkwit_impact(&self, id: &str) -> ApiResponse<serde_json::Value> {
+        // what a systemtender's probing has moved across the map
+        self.get_json(&format!("/wirkwit/impact/{}", id)).await
+    }
+
+    pub async fn get_wirkwit_causes(&self, id: &str) -> ApiResponse<serde_json::Value> {
+        // the measured causes upstream of a systemtender's nodes
+        self.get_json(&format!("/wirkwit/causes/{}", id)).await
+    }
+
+    async fn get_json(&self, path: &str) -> ApiResponse<serde_json::Value> {
+        let url = format!("{}{}", self.base_url(), path);
+        match self.client.get(&url).send().await {
+            Ok(response) => self.handle_response(response).await,
+            Err(e) => ApiResponse::error(e.to_string()),
+        }
+    }
+
     pub async fn list_credentials(&self) -> ApiResponse<Vec<Credential>> {
         let url = format!("{}/credentials", self.base_url());
 
