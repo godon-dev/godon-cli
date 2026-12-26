@@ -1,6 +1,6 @@
 # Godon CLI
 
-A Rust-based CLI tool for managing godon systemtenders via the godon control API.
+A Rust-based CLI tool for managing godon systemtenders and reading the measured map via the godon control API.
 
 ## Features
 
@@ -8,6 +8,7 @@ A Rust-based CLI tool for managing godon systemtenders via the godon control API
 - **Credential Management**: Store and manage SSH keys, API tokens, and other sensitive data
 - **Target Management**: Define and manage the target hosts systemtenders tend
 - **Wish Management**: Declare, list, show, and close wishes - either an outcome to hold (steer) or a commissioned measured walk (seek)
+- **The Measured Map (wirkwit)**: Read the map as it stands, its measured curves and the citable artifact; ask what a push shifts, one hop or along the chain; trace what a systemtender moves and what feeds it
 - **YAML-based Configuration**: Simple YAML files for systemtenders, credentials, targets, and wishes
 - **RESTful API Integration**: Communicates with the Godon Control API
 - **Cross-platform Support**: Currently Linux x86_64, extensible to other platforms
@@ -55,6 +56,9 @@ godon_cli --help
 
 # List all systemtenders
 godon_cli systemtender list
+
+# Read the measured map as it stands
+godon_cli wirkwit show
 
 # Connect to a different API server
 godon_cli --hostname api.example.com --port 9090 systemtender list
