@@ -60,6 +60,12 @@ enum Commands {
 
     /// The standing positions - every live wish's place on the dials
     Positions,
+
+    /// The wirkwit - the measured map: read it, ask it, trace it
+    Wirkwit {
+        #[command(subcommand)]
+        subcommand: WirkwitCommands,
+    },
 }
 
 #[derive(Subcommand)]
@@ -196,6 +202,35 @@ enum TargetCommands {
     },
 }
 
+#[derive(Subcommand)]
+enum WirkwitCommands {
+    /// The map as it stands: every node and characterized edge believed in
+    Show,
+    /// Every measured response curve, with its bars
+    Curves,
+    /// The map persisted at last build - the citable object (--output json to save it)
+    Artifact,
+    /// Ask the map: if this sender pushes, what shifts (one hop; --multihop walks the chain)
+    Predict {
+        #[arg(long)]
+        sender: String,
+        #[arg(long, default_value_t = 1.0)]
+        impulse: f64,
+        #[arg(long, default_value_t = false)]
+        multihop: bool,
+    },
+    /// What a systemtender's probing has moved across the map
+    Impact {
+        #[arg(long)]
+        id: String,
+    },
+    /// The measured causes upstream of a systemtender's nodes
+    Causes {
+        #[arg(long)]
+        id: String,
+    },
+}
+
 /// Same as write_error, but with the async contract's distinct exit
 /// code (designs/2026-10-10): scripts branch on the number, humans
 /// read the prose.
@@ -219,6 +254,137 @@ fn format_output<T: serde::Serialize>(data: &T, format: &OutputFormat) {
         }
         OutputFormat::Text => {}
     }
+}
+
+async fn handle_wirkwit_command(client: &GodonClient, cmd: WirkwitCommands, output: &OutputFormat) {
+    let (response, text): (_, fn(&serde_json::Value)) = match cmd {
+        WirkwitCommands::Show => (client.get_wirkwit().await, format_wirkwit),
+        WirkwitCommands::Curves => (client.get_wirkwit_curves().await, format_wirkwit_curves),
+        WirkwitCommands::Artifact => (client.get_wirkwit_artifact().await, format_wirkwit_artifact),
+        WirkwitCommands::Predict {
+            sender,
+            impulse,
+            multihop,
+        } => (
+            client
+                .predict_wirkwit(
+                    serde_json::json!({"sender_id": sender, "impulse_scale": impulse}),
+                    multihop,
+                )
+                .await,
+            format_json_plain,
+        ),
+        WirkwitCommands::Impact { id } => (client.get_wirkwit_impact(&id).await, format_json_plain),
+        WirkwitCommands::Causes { id } => (client.get_wirkwit_causes(&id).await, format_json_plain),
+    };
+    if !response.success {
+        write_error(response.error.as_deref().unwrap_or("Unknown error"));
+    }
+    if let Some(data) = response.data {
+        match output {
+            OutputFormat::Text => text(&data),
+            _ => format_output(&data, output),
+        }
+    }
+}
+
+fn field_text(v: Option<&serde_json::Value>) -> String {
+    // a field as the door sent it: string, number or bool, printed plain
+    match v {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Number(n)) => n.to_string(),
+        Some(serde_json::Value::Bool(b)) => b.to_string(),
+        _ => "?".to_string(),
+    }
+}
+
+fn format_json_plain(body: &serde_json::Value) {
+    // the door's own object, printed whole - the ask's answer has no
+    // fixed row shape worth flattening
+    println!("{}", serde_json::to_string_pretty(body).unwrap_or_default());
+}
+
+fn format_wirkwit(body: &serde_json::Value) {
+    // the map as it stands: when it was built, and every edge with its
+    // verdict - the door's object, printed as it stands
+    let edges = body
+        .get("edges")
+        .and_then(|e| e.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let nodes = body
+        .get("nodes")
+        .and_then(|n| n.as_array())
+        .map(|n| n.len())
+        .unwrap_or(0);
+    let detected = edges
+        .iter()
+        .filter(|e| e.get("detected").and_then(|d| d.as_bool()).unwrap_or(false))
+        .count();
+    println!(
+        "Built: {} | {} node(s) | {} edge(s) detected of {} characterized",
+        field_text(body.get("built_at")),
+        nodes,
+        detected,
+        edges.len()
+    );
+    for e in &edges {
+        let verdict = if e.get("detected").and_then(|d| d.as_bool()).unwrap_or(false) {
+            "detected"
+        } else {
+            "not detected"
+        };
+        println!(
+            "  {} -> {} (channel {}) | {} | confidence {} | noise floor {}",
+            field_text(e.get("sender_id")),
+            field_text(e.get("receiver_id")),
+            field_text(e.get("channel")),
+            verdict,
+            field_text(e.get("confidence")),
+            field_text(e.get("noise_floor"))
+        );
+    }
+}
+
+fn format_wirkwit_curves(body: &serde_json::Value) {
+    // one row per measured curve: who pushes whom, which dial and
+    // channel, how many probe points stand behind it
+    let curves = body
+        .get("curves")
+        .and_then(|c| c.as_array())
+        .cloned()
+        .unwrap_or_default();
+    println!("Found {} curve(s)", curves.len());
+    for c in &curves {
+        println!(
+            "  {} -> {} | dial {} channel {} | {} point(s)",
+            field_text(c.get("sender_id")),
+            field_text(c.get("receiver_id")),
+            field_text(c.get("param")),
+            field_text(c.get("channel")),
+            c.get("state")
+                .and_then(|s| s.get("points"))
+                .and_then(|p| p.as_array())
+                .map(|p| p.len())
+                .unwrap_or(0)
+        );
+    }
+}
+
+fn format_wirkwit_artifact(body: &serde_json::Value) {
+    // the citable object's cover: when built, how much it holds
+    let count = |key: &str| {
+        body.get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0)
+    };
+    println!(
+        "Built: {} | {} edge(s) | {} curve(s) - the citable object; save it with --output json",
+        field_text(body.get("built_at")),
+        count("edges"),
+        count("curves")
+    );
 }
 
 async fn handle_target_command(client: &GodonClient, cmd: TargetCommands, output: &OutputFormat) {
@@ -564,6 +730,9 @@ async fn main() {
             handle_wish_command(&client, subcommand, &cli.output).await
         }
         Commands::Positions => handle_positions_command(&client, &cli.output).await,
+        Commands::Wirkwit { subcommand } => {
+            handle_wirkwit_command(&client, subcommand, &cli.output).await
+        }
     }
 }
 

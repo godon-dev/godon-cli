@@ -217,6 +217,26 @@ Rows come in three kinds and no more: `held` (a hold's level and
 bands), `measuring` (a search's walked window), `orphaned` (a dead
 holder's history). The view is derived on every read, never stored.
 
+### The Wirkwit
+
+The measured map - read it, ask it, trace it. The same door the API
+relays from the causal service, no port-forward:
+
+```bash
+godon_cli wirkwit show                                   # the map as it stands: nodes, edges, verdicts
+godon_cli wirkwit curves                                 # every measured response curve, with its bars
+godon_cli wirkwit artifact --output json > wirkwit.json  # the citable object, persisted at last build
+godon_cli wirkwit predict --sender <uuid> --impulse 1.0  # if this sender pushes, what shifts
+godon_cli wirkwit predict --sender <uuid> --multihop     # the same ask, composed along the chain
+godon_cli wirkwit impact --id <systemtender-uuid>        # what its probing has moved across the map
+godon_cli wirkwit causes --id <systemtender-uuid>        # the measured causes upstream of its nodes
+```
+
+Reads never touch the system: a prediction is answered from the
+measured curves, and an ask outside the measured range is refused
+rather than extrapolated. The map is partial by design - curves exist
+only where the system has probed - and always aging.
+
 ### Credential Management
 
 #### List Credentials
